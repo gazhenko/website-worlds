@@ -635,9 +635,14 @@ const THUMBS = {
     ),
 };
 
+// The seeded SVG for a card is identical on each return to the gallery.
+// Keep only registered thumbnails and build them on first use.
+const thumbnails = new Map();
+
 export function thumbFor(id) {
-  const make = THUMBS[id];
-  return make ? make() : '';
+  if (typeof id !== 'string' || !Object.hasOwn(THUMBS, id)) return '';
+  if (!thumbnails.has(id)) thumbnails.set(id, THUMBS[id]());
+  return thumbnails.get(id);
 }
 
 export const thumbIds = Object.freeze(Object.keys(THUMBS));

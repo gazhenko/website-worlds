@@ -50,6 +50,8 @@ test('every world has original scene art for its gallery card', () => {
     assert.doesNotMatch(svg, /https?:\/\/(?!www\.w3\.org)/, 'no remote references');
   }
   assert.equal(thumbFor('missing'), '');
+  assert.equal(thumbFor('constructor'), '');
+  for (const id of thumbIds) assert.equal(thumbFor(id), thumbFor(id));
 });
 
 test('thumbnail ids are unique page-wide and every url(#ref) resolves', () => {

@@ -162,6 +162,34 @@ test('every() skips callbacks while paused; after() and on() are tracked', () =>
   assert.equal(scope.stats().timeouts, 0, 'fired timeouts are forgotten');
 });
 
+test('idle scopes remove ordinary timers and restart each active timer once', () => {
+  const { scheduler, motion, scope } = setup({ reduced: true });
+  let ticks = 0;
+  scope.every(100, () => ticks++);
+  const cancel = scope.every(100, () => ticks++);
+  assert.equal(scheduler.pendingIntervals, 0);
+  scope.every(100, () => {}, { whilePaused: true });
+  assert.equal(scheduler.pendingIntervals, 1);
+  motion.setPaused(false);
+  assert.equal(scheduler.pendingIntervals, 3);
+  scheduler.tickIntervals();
+  motion.setHidden(true);
+  assert.equal(scheduler.pendingIntervals, 1);
+  cancel();
+  motion.setPaused(true);
+  motion.setHidden(false);
+  assert.equal(scheduler.pendingIntervals, 1);
+  motion.setPaused(false);
+  motion.setReduced(false);
+  assert.equal(scheduler.pendingIntervals, 2);
+  scheduler.tickIntervals();
+  assert.equal(ticks, 3);
+  motion.setHidden(true);
+  scope.destroy();
+  motion.setHidden(false);
+  assert.equal(scheduler.pendingIntervals, 0);
+});
+
 test('destroy() cancels frames, timers, intervals, listeners and observers', () => {
   const { scheduler, motion, root, scope } = setup();
   const target = fakeEventTarget();
