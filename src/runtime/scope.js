@@ -7,7 +7,7 @@
 //   • While paused (manual pause, reduced motion, or hidden page) the rAF loop stops entirely.
 //     A single still frame (dt = 0) is still drawn after redraw(), an action, a resize or a
 //     motion change, so controls keep visibly working while motion is paused.
-//   • every(ms, fn) intervals skip their callbacks while paused.
+//   • every(ms, fn) intervals stop while paused, unless called with whilePaused.
 
 const browserScheduler = () => ({
   raf: (cb) => globalThis.requestAnimationFrame(cb),
@@ -70,8 +70,22 @@ export function createScope({ root = null, motion, world = null, scheduler = bro
     if (isRunning() || wantsFrame) rafId = scheduler.raf(tick);
   }
 
+  function syncInterval(timer, running) {
+    if (running || timer.whilePaused) {
+      if (timer.id === null) {
+        timer.id = scheduler.setInterval(() => {
+          if (alive && intervals.has(timer) && (timer.whilePaused || isRunning())) timer.fn();
+        }, timer.ms);
+      }
+    } else if (timer.id !== null) {
+      scheduler.clearInterval(timer.id);
+      timer.id = null;
+    }
+  }
+
   const unsubscribe = motion.subscribe((state) => {
     if (!alive) return;
+    for (const timer of intervals) syncInterval(timer, state.running);
     for (const fn of Array.from(motionListeners)) {
       try {
         fn(state);
@@ -120,12 +134,11 @@ export function createScope({ root = null, motion, world = null, scheduler = bro
 
     every(ms, fn, { whilePaused = false } = {}) {
       if (!alive) return () => {};
-      const id = scheduler.setInterval(() => {
-        if (alive && (whilePaused || isRunning())) fn();
-      }, ms);
-      intervals.add(id);
+      const timer = { id: null, ms, fn, whilePaused };
+      intervals.add(timer);
+      syncInterval(timer, isRunning());
       return () => {
-        if (intervals.delete(id)) scheduler.clearInterval(id);
+        if (intervals.delete(timer) && timer.id !== null) scheduler.clearInterval(timer.id);
       };
     },
 
@@ -249,7 +262,9 @@ export function createScope({ root = null, motion, world = null, scheduler = bro
       unsubscribe();
       for (const id of timeouts) scheduler.clearTimeout(id);
       timeouts.clear();
-      for (const id of intervals) scheduler.clearInterval(id);
+      for (const timer of intervals) {
+        if (timer.id !== null) scheduler.clearInterval(timer.id);
+      }
       intervals.clear();
       while (cleanups.length) {
         const fn = cleanups.pop();
